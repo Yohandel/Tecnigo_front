@@ -1,0 +1,12 @@
+{
+  "title": "TecniGO | Gestión de servicios técnicos",
+  "description": "Administra usuarios, técnicos, servicios y solicitudes de atención a domicilio con herramientas para asignaciones, pagos y seguimiento.",
+  "language": "es",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
