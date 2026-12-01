@@ -76,11 +76,13 @@ src/
 
 Los mantenimientos disponibles dependen del rol y de los permisos de la API. El espacio administrativo incluye usuarios, técnicos, categorías, servicios, solicitudes, asignaciones, cotizaciones, pagos y calificaciones.
 
+SweetAlert2 confirma las acciones de eliminación o desactivación; React-Toastify muestra los resultados de las operaciones y los errores al cargar datos.
+
 ## Limitaciones conocidas
 
 - **Sesión no persistente:** el JWT se mantiene en memoria mediante React Context. Al recargar o cerrar la pestaña se debe iniciar sesión nuevamente.
-- **Direcciones:** el backend aún no expone endpoints para consultar o administrar direcciones. Para crear una solicitud hay que proporcionar el ID de una dirección existente y perteneciente al cliente; la API valida esa relación.
-- **Relaciones por ID:** varios formularios requieren IDs existentes de solicitudes, técnicos, cotizaciones o clientes. No todos los campos relacionales tienen un selector conectado a un catálogo.
+- **Direcciones y zonas:** la API expone `GET`, `POST`, `PUT` y `DELETE` en `/api/Direcciones`, y `GET /api/Zonas` para consultar zonas activas. Los clientes solo pueden consultar y administrar sus propias direcciones; los administradores pueden gestionarlas para clientes. No se pueden eliminar direcciones vinculadas a solicitudes; la API también valida que cada solicitud use una dirección de su cliente.
+- **Relaciones:** los formularios muestran las entidades en selectores y envían sus IDs a la API; el backend sigue validando las relaciones y los permisos.
 - **Alta de técnicos:** el registro seguro crea una cuenta con rol Cliente. Para crear una ficha técnica, un administrador debe cambiar primero el rol de una cuenta a Técnico y luego registrar la ficha en el módulo Técnicos.
 - **Pagos:** el mantenimiento registra y consulta datos de pagos, pero no procesa transacciones ni se conecta con una pasarela de pago.
 - **Baja de cuentas:** usuarios y técnicos se desactivan; no se eliminan físicamente desde la interfaz.

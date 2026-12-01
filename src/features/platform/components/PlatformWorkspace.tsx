@@ -6,6 +6,8 @@ import {
   useState,
   type FormEvent,
 } from "react"
+import Swal from "sweetalert2"
+import { toast } from "react-toastify"
 import { Badge, Brand, Icon, Modal } from "@/components/ui"
 import { card, input, primary, secondary } from "@/components/ui/styles"
 import { useAuth } from "@/features/auth/hooks/useAuth"
@@ -16,13 +18,20 @@ import { ratingsApi } from "@/features/ratings/services/ratingsApi"
 import { quotesApi } from "@/features/quotes/services/quotesApi"
 import { requestsApi } from "@/features/requests/services/requestsApi"
 import {
+  addressesApi,
   categoriesApi,
   servicesApi,
   techniciansApi,
   usersApi,
+  zonesApi,
 } from "@/features/platform/services/resourcesApi"
 import type {
+  AddressPayload,
+  ApiAddress,
+  ApiQuote,
   ApiCategory,
+  ApiRequest,
+  ApiService,
   ApiTechnician,
   ApiUser,
   ServicePayload,
@@ -88,6 +97,7 @@ const navigation: Record<Role, NavigationItem[]> = {
     { page: "quotes", label: "Cotizaciones", icon: "file" },
     { page: "payments", label: "Mis pagos", icon: "wallet" },
     { page: "ratings", label: "Calificaciones", icon: "star" },
+    { page: "addresses", label: "Mis direcciones", icon: "map" },
   ],
   tecnico: [
     { page: "inicio", label: "Inicio", icon: "grid" },
@@ -106,6 +116,7 @@ const navigation: Record<Role, NavigationItem[]> = {
     { page: "categories", label: "Categorías", icon: "grid" },
     { page: "services", label: "Servicios", icon: "tool" },
     { page: "ratings", label: "Calificaciones", icon: "star" },
+    { page: "addresses", label: "Direcciones", icon: "map" },
   ],
 }
 
@@ -119,6 +130,7 @@ const idFields: Record<string, string> = {
   ratings: "calificacionId",
   categories: "categoriaId",
   services: "servicioId",
+  addresses: "direccionId",
 }
 
 const createLabels: Record<string, string> = {
@@ -131,6 +143,7 @@ const createLabels: Record<string, string> = {
   ratings: "Crear calificación",
   categories: "Crear categoría",
   services: "Crear servicio",
+  addresses: "Agregar dirección",
 }
 
 const roleOptions: FieldOption[] = [
@@ -199,6 +212,41 @@ function getEditorFields(
           label: "Activo",
           type: "checkbox",
           defaultValue: true,
+        },
+      ]
+    case "addresses":
+      return [
+        ...(role === "admin" && mode === "create"
+          ? [
+              {
+                name: "usuarioId",
+                label: "Cliente",
+                type: "select" as const,
+                required: true,
+              },
+            ]
+          : []),
+        {
+          name: "zonaId",
+          label: "Zona",
+          type: "select",
+          required: true,
+          help: "Selecciona la zona donde se encuentra esta dirección.",
+        },
+        { name: "alias", label: "Alias", required: true, maxLength: 50 },
+        { name: "calle", label: "Calle", required: true, maxLength: 150 },
+        { name: "numero", label: "Número", maxLength: 20 },
+        { name: "sector", label: "Sector", required: true, maxLength: 100 },
+        {
+          name: "referencia",
+          label: "Punto de referencia",
+          type: "textarea",
+          maxLength: 250,
+        },
+        {
+          name: "principal",
+          label: "Dirección principal",
+          type: "checkbox",
         },
       ]
     case "users":
@@ -284,27 +332,32 @@ function getEditorFields(
             ? [
                 {
                   name: "clienteId",
-                  label: "ID del cliente",
-                  type: "number" as const,
+                  label: "Cliente",
+                  type: "select" as const,
                   required: true,
-                  min: 1,
                 },
               ]
             : []),
-          {
-            name: "direccionId",
-            label: "ID de una dirección existente",
-            type: "number",
-            required: true,
-            min: 1,
-            help: "El backend valida que esta dirección pertenezca al cliente.",
-          },
+          role === "cliente"
+            ? {
+                name: "direccionId",
+                label: "Dirección",
+                type: "select",
+                required: true,
+                help: "Elige una de tus direcciones guardadas.",
+              }
+            : {
+                name: "direccionId",
+                label: "Dirección",
+                type: "select",
+                required: true,
+                help: "Selecciona una dirección del cliente indicado.",
+              },
           {
             name: "servicioId",
-            label: "ID del servicio",
-            type: "number",
+            label: "Servicio",
+            type: "select",
             required: true,
-            min: 1,
           },
           {
             name: "descripcion",
@@ -324,10 +377,9 @@ function getEditorFields(
       return [
         {
           name: "servicioId",
-          label: "ID del servicio",
-          type: "number",
+          label: "Servicio",
+          type: "select",
           required: true,
-          min: 1,
         },
         {
           name: "descripcion",
@@ -347,36 +399,32 @@ function getEditorFields(
       return [
         {
           name: "solicitudId",
-          label: "ID de solicitud",
-          type: "number",
+          label: "Solicitud",
+          type: "select",
           required: true,
-          min: 1,
         },
         {
           name: "tecnicoId",
-          label: "ID de técnico",
-          type: "number",
+          label: "Técnico",
+          type: "select",
           required: true,
-          min: 1,
         },
       ]
     case "quotes":
       return [
         {
           name: "solicitudId",
-          label: "ID de solicitud",
-          type: "number",
+          label: "Solicitud",
+          type: "select",
           required: mode === "create",
-          min: 1,
         },
         ...(role === "admin" && mode === "create"
           ? [
               {
                 name: "tecnicoId",
-                label: "ID de técnico",
-                type: "number" as const,
+                label: "Técnico",
+                type: "select" as const,
                 required: true,
-                min: 1,
               },
             ]
           : []),
@@ -406,10 +454,9 @@ function getEditorFields(
       return [
         {
           name: "cotizacionId",
-          label: "ID de cotización",
-          type: "number",
+          label: "Cotización",
+          type: "select",
           required: true,
-          min: 1,
         },
         {
           name: "monto",
@@ -438,17 +485,15 @@ function getEditorFields(
         return [
           {
             name: "solicitudId",
-            label: "ID de solicitud",
-            type: "number",
+            label: "Solicitud",
+            type: "select",
             required: true,
-            min: 1,
           },
           {
             name: "tecnicoId",
-            label: "ID de técnico",
-            type: "number",
+            label: "Técnico",
+            type: "select",
             required: true,
-            min: 1,
           },
           {
             name: "puntuacion",
@@ -525,6 +570,18 @@ function servicePayload(values: FormValues): ServicePayload {
   }
 }
 
+function addressPayload(values: FormValues): AddressPayload {
+  return {
+    zonaId: numberValue(values, "zonaId"),
+    alias: textValue(values, "alias"),
+    calle: textValue(values, "calle"),
+    numero: optionalTextValue(values, "numero"),
+    sector: textValue(values, "sector"),
+    referencia: optionalTextValue(values, "referencia"),
+    principal: booleanValue(values, "principal"),
+  }
+}
+
 async function createRecord(
   page: string,
   role: Role,
@@ -540,6 +597,14 @@ async function createRecord(
       break
     case "services":
       await servicesApi.create(token, servicePayload(values))
+      break
+    case "addresses":
+      await addressesApi.create(token, {
+        ...(role === "admin"
+          ? { usuarioId: numberValue(values, "usuarioId") }
+          : {}),
+        ...addressPayload(values),
+      })
       break
     case "users": {
       const response = await registerUser({
@@ -625,6 +690,10 @@ async function updateRecord(
       ).mensaje
     case "services":
       return (await servicesApi.update(token, id, servicePayload(values))).mensaje
+    case "addresses":
+      return (
+        await addressesApi.update(token, id, addressPayload(values))
+      ).mensaje
     case "users":
       return (
         await usersApi.update(token, id, {
@@ -700,6 +769,8 @@ async function deleteRecord(
       return (await categoriesApi.remove(token, id)).mensaje
     case "services":
       return (await servicesApi.remove(token, id)).mensaje
+    case "addresses":
+      return (await addressesApi.remove(token, id)).mensaje
     case "users":
       return (await usersApi.remove(token, id)).mensaje
     case "technicians":
@@ -740,6 +811,47 @@ function formatValue(value: unknown): string {
   return String(value)
 }
 
+function addressOption(address: ApiAddress, includeCustomer = false): FieldOption {
+  const street = `${address.calle}${address.numero ? ` ${address.numero}` : ""}`
+  const customer = includeCustomer ? ` · Cliente #${address.usuarioId}` : ""
+  return {
+    value: String(address.direccionId),
+    label: `${address.alias} · ${street}, ${address.sector} · ${address.zona.nombre}${customer}`,
+  }
+}
+
+function requestOption(request: ApiRequest): FieldOption {
+  return {
+    value: String(request.solicitudId),
+    label: `Solicitud #${request.solicitudId} · ${request.estado} · ${request.descripcion.slice(0, 70)}`,
+  }
+}
+
+function technicianOption(technician: ApiTechnician): FieldOption {
+  return {
+    value: String(technician.tecnicoId),
+    label: `${technician.usuario.nombre} ${technician.usuario.apellido} · Técnico #${technician.tecnicoId}`,
+  }
+}
+
+function serviceOption(service: ApiService): FieldOption {
+  return {
+    value: String(service.servicioId),
+    label: `${service.nombre} · Servicio #${service.servicioId}${service.activo ? "" : " (inactivo)"}`,
+  }
+}
+
+function quoteOption(quote: ApiQuote): FieldOption {
+  return {
+    value: String(quote.cotizacionId),
+    label: `Cotización #${quote.cotizacionId} · Solicitud #${quote.solicitudId} · ${quote.estado}`,
+  }
+}
+
+function getErrorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error ? error.message : fallback
+}
+
 function humanize(value: string) {
   return value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
@@ -758,13 +870,18 @@ function recordId(page: string, record: Row): number {
 
 function canCreate(page: string, role: Role) {
   if (role === "admin") return page !== "catalogo" && page !== "inicio"
-  if (role === "cliente") return page === "requests" || page === "ratings"
+  if (role === "cliente") {
+    return ["addresses", "requests", "ratings"].includes(page)
+  }
   return page === "quotes"
 }
 
 function canEditRow(page: string, role: Role, userId: number | undefined, row: Row) {
   if (["categories", "services", "users", "technicians", "assignments", "payments"].includes(page)) {
     return role === "admin"
+  }
+  if (page === "addresses") {
+    return role === "admin" || (role === "cliente" && row.usuarioId === userId)
   }
   if (page === "requests") {
     return role === "admin" || (role === "cliente" && row.estado === "Pendiente")
@@ -892,23 +1009,26 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
   const { accessToken, logout, user } = useAuth()
   const { role, page } = route
   const [records, setRecords] = useState<Row[]>([])
+  const [addresses, setAddresses] = useState<ApiAddress[]>([])
   const [categories, setCategories] = useState<ApiCategory[]>([])
   const [eligibleTechnicians, setEligibleTechnicians] = useState<ApiUser[]>([])
+  const [selectOptions, setSelectOptions] = useState<
+    Record<string, FieldOption[]>
+  >({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState("")
-  const [notice, setNotice] = useState("")
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [editor, setEditor] = useState<EditorState | null>(null)
   const [formValues, setFormValues] = useState<FormValues>({})
   const [viewRecord, setViewRecord] = useState<Row | null>(null)
-  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null)
   const requestVersion = useRef(0)
 
   const roleNavigation = navigation[role]
   const activePage = roleNavigation.find((item) => item.page === page)
   const title = activePage?.label ?? "Inicio"
   const editorFields = editor ? getEditorFields(page, role, editor.mode) : []
+  const deleteLabel =
+    page === "users" || page === "technicians" ? "desactivar" : "eliminar"
 
   useEffect(() => {
     if (!activePage) navigate("inicio", role)
@@ -916,18 +1036,29 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
 
   const reload = useCallback(async () => {
     const version = ++requestVersion.current
-    if (!accessToken || page === "inicio") {
+    if (
+      !accessToken ||
+      page === "inicio" ||
+      !navigation[role].some((item) => item.page === page)
+    ) {
       setRecords([])
-      setError("")
+      setAddresses([])
+      setSelectOptions({})
       return
     }
 
     setLoading(true)
-    setError("")
+    setRecords([])
+    setAddresses([])
+    setCategories([])
+    setEligibleTechnicians([])
+    setSelectOptions({})
     try {
       let rows: Row[] = []
+      let addressOptions: ApiAddress[] = []
       let categoryOptions: ApiCategory[] = []
       let technicianUsers: ApiUser[] = []
+      let dynamicOptions: Record<string, FieldOption[]> = {}
       switch (page) {
         case "catalogo":
           rows = toRows(await servicesApi.list(accessToken))
@@ -959,41 +1090,144 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
           )
           break
         }
+        case "addresses":
+          {
+            const [savedAddresses, zones, users] = await Promise.all([
+              addressesApi.list(accessToken),
+              zonesApi.list(accessToken),
+              role === "admin"
+                ? usersApi.list(accessToken)
+                : Promise.resolve([] as ApiUser[]),
+            ])
+            addressOptions = savedAddresses
+            dynamicOptions = {
+              zonaId: zones.map((zone) => ({
+                value: String(zone.zonaId),
+                label: `${zone.nombre} · ${zone.municipio}, ${zone.provincia} · Zona #${zone.zonaId}`,
+              })),
+              ...(role === "admin"
+                ? {
+                    usuarioId: users
+                      .filter((item) => item.rol === "Cliente")
+                      .map((item) => ({
+                        value: String(item.usuarioId),
+                        label: `${item.nombre} ${item.apellido} · Cliente #${item.usuarioId}`,
+                      })),
+                  }
+                : {}),
+            }
+          }
+          rows = toRows(addressOptions)
+          break
         case "requests":
-          rows = toRows(await requestsApi.list(accessToken))
+          if (role === "tecnico") {
+            rows = toRows(await requestsApi.list(accessToken))
+          } else {
+            const [requests, savedAddresses, services, users] =
+              await Promise.all([
+                requestsApi.list(accessToken),
+                addressesApi.list(accessToken),
+                servicesApi.list(accessToken),
+                role === "admin"
+                  ? usersApi.list(accessToken)
+                  : Promise.resolve([] as ApiUser[]),
+              ])
+            rows = toRows(requests)
+            addressOptions = savedAddresses
+            dynamicOptions = {
+              direccionId: savedAddresses.map((address) =>
+                addressOption(address, role === "admin"),
+              ),
+              servicioId: services.map(serviceOption),
+              ...(role === "admin"
+                ? {
+                    clienteId: users
+                      .filter((item) => item.rol === "Cliente")
+                      .map((item) => ({
+                        value: String(item.usuarioId),
+                        label: `${item.nombre} ${item.apellido} · Cliente #${item.usuarioId}`,
+                      })),
+                  }
+                : {}),
+            }
+          }
           break
-        case "assignments":
-          rows = toRows(await assignmentsApi.list(accessToken))
+        case "assignments": {
+          const [assignments, requests, technicians] = await Promise.all([
+            assignmentsApi.list(accessToken),
+            requestsApi.list(accessToken),
+            techniciansApi.listAdmin(accessToken),
+          ])
+          rows = toRows(assignments)
+          dynamicOptions = {
+            solicitudId: requests.map(requestOption),
+            tecnicoId: technicians.map(technicianOption),
+          }
           break
-        case "quotes":
-          rows = toRows(await quotesApi.list(accessToken))
+        }
+        case "quotes": {
+          const [quotes, requests, technicians] = await Promise.all([
+            quotesApi.list(accessToken),
+            requestsApi.list(accessToken),
+            role === "admin"
+              ? techniciansApi.listAdmin(accessToken)
+              : Promise.resolve([] as ApiTechnician[]),
+          ])
+          rows = toRows(quotes)
+          dynamicOptions = {
+            solicitudId: requests.map(requestOption),
+            ...(role === "admin"
+              ? { tecnicoId: technicians.map(technicianOption) }
+              : {}),
+          }
           break
-        case "payments":
-          rows = toRows(await paymentsApi.list(accessToken))
+        }
+        case "payments": {
+          const [payments, quotes] = await Promise.all([
+            paymentsApi.list(accessToken),
+            quotesApi.list(accessToken),
+          ])
+          rows = toRows(payments)
+          dynamicOptions = {
+            cotizacionId: quotes.map(quoteOption),
+          }
           break
-        case "ratings":
-          rows = toRows(await ratingsApi.list(accessToken))
+        }
+        case "ratings": {
+          const [ratings, requests, technicians] = await Promise.all([
+            ratingsApi.list(accessToken),
+            requestsApi.list(accessToken),
+            role === "admin"
+              ? techniciansApi.listAdmin(accessToken)
+              : techniciansApi.list(accessToken),
+          ])
+          rows = toRows(ratings)
+          dynamicOptions = {
+            solicitudId: requests.map(requestOption),
+            tecnicoId: technicians.map(technicianOption),
+          }
           break
+        }
         default:
           rows = []
       }
       if (version === requestVersion.current) {
         setRecords(rows)
+        setAddresses(addressOptions)
         setCategories(categoryOptions)
         setEligibleTechnicians(technicianUsers)
+        setSelectOptions(dynamicOptions)
       }
     } catch (caught) {
       if (version === requestVersion.current) {
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "No se pudieron cargar los datos.",
+        toast.error(
+          getErrorMessage(caught, "No se pudieron cargar los datos."),
         )
       }
     } finally {
       if (version === requestVersion.current) setLoading(false)
     }
-  }, [accessToken, page])
+  }, [accessToken, page, role])
 
   useEffect(() => {
     void reload()
@@ -1006,14 +1240,12 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
     const fields = getEditorFields(page, role, mode)
     setFormValues(getInitialValues(fields, record))
     setEditor({ mode, record })
-    setError("")
   }
 
   const submitEditor = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     if (!accessToken || !editor) return
     setSaving(true)
-    setError("")
     try {
       const message =
         editor.mode === "create"
@@ -1025,37 +1257,51 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
               formValues,
             )
       setEditor(null)
-      setNotice(message)
+      toast.success(
+        message ||
+          (editor.mode === "create"
+            ? "Registro creado correctamente."
+            : "Registro actualizado correctamente."),
+      )
       await reload()
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "No se pudo guardar el registro.",
+      toast.error(
+        getErrorMessage(caught, "No se pudo guardar el registro."),
       )
     } finally {
       setSaving(false)
     }
   }
 
-  const confirmDelete = async () => {
-    if (!accessToken || !deleteTarget) return
+  const confirmDelete = async (target: Row) => {
+    if (!accessToken) return
+    const confirmation = await Swal.fire({
+      title: `¿Seguro que deseas ${deleteLabel} este registro?`,
+      text: "La operación puede estar sujeta a las reglas de integridad del sistema.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonColor: "#dc2626",
+      cancelButtonColor: "#64748b",
+      confirmButtonText: `Sí, ${deleteLabel}`,
+      cancelButtonText: "Cancelar",
+      reverseButtons: true,
+      focusCancel: true,
+    })
+
+    if (!confirmation.isConfirmed) return
+
     setSaving(true)
-    setError("")
     try {
       const message = await deleteRecord(
         page,
         accessToken,
-        recordId(page, deleteTarget),
+        recordId(page, target),
       )
-      setDeleteTarget(null)
-      setNotice(message)
+      toast.success(message || "Registro eliminado correctamente.")
       await reload()
     } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : "No se pudo eliminar el registro.",
+      toast.error(
+        getErrorMessage(caught, "No se pudo eliminar el registro."),
       )
     } finally {
       setSaving(false)
@@ -1073,9 +1319,8 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
   const canCreateHere = canCreate(page, role)
   const createDisabled =
     (page === "technicians" && eligibleTechnicians.length === 0) ||
-    (page === "services" && categories.length === 0)
-  const deleteLabel =
-    page === "users" || page === "technicians" ? "desactivar" : "eliminar"
+    (page === "services" && categories.length === 0) ||
+    (page === "requests" && role === "cliente" && addresses.length === 0)
 
   return (
     <div className="min-h-dvh overflow-x-hidden bg-[#F4F7FB] text-[#172B4D]">
@@ -1214,20 +1459,35 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                   ))}
               </div>
               {role === "cliente" && (
-                <p className="mt-6 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                  Para crear solicitudes necesitas un ID de dirección existente;
-                  el backend todavía no tiene un endpoint para administrar
-                  direcciones.
+                <p className="mt-6 rounded-xl bg-blue-50 p-4 text-sm leading-6 text-blue-900">
+                  Guarda tus direcciones en Mis direcciones para seleccionarlas
+                  fácilmente al crear solicitudes.
                 </p>
               )}
             </section>
           ) : (
             <section className="space-y-4">
-              {page === "requests" && canCreateHere && (
+              {page === "requests" &&
+                role === "cliente" &&
+                addresses.length === 0 &&
+                !loading && (
+                  <div className="flex flex-col gap-3 rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900 sm:flex-row sm:items-center sm:justify-between">
+                    <p>
+                      Agrega una dirección antes de crear una solicitud. Luego
+                      podrás seleccionarla desde el formulario.
+                    </p>
+                    <button
+                      className={`${secondary} shrink-0`}
+                      onClick={() => navigate("addresses", role)}
+                    >
+                      Administrar direcciones
+                    </button>
+                  </div>
+                )}
+              {page === "requests" && role === "admin" && canCreateHere && (
                 <p className="rounded-xl bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-                  La API requiere IDs válidos de cliente, dirección y servicio.
-                  Las direcciones no se pueden consultar desde el frontend
-                  porque no existe un endpoint para ellas.
+                  Elige primero el cliente; el selector de direcciones mostrará
+                  únicamente las direcciones asociadas a esa cuenta.
                 </p>
               )}
               {page === "technicians" && eligibleTechnicians.length === 0 && (
@@ -1241,7 +1501,6 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                   Crea una categoría antes de registrar servicios.
                 </p>
               )}
-              {error && <ErrorMessage message={error} />}
               {loading ? (
                 <p role="status" className="py-8 text-center text-slate-600">
                   Cargando datos...
@@ -1254,19 +1513,10 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                   userId={user?.id}
                   onView={setViewRecord}
                   onEdit={(row) => openEditor("edit", row)}
-                  onDelete={setDeleteTarget}
+                  onDelete={confirmDelete}
                 />
               )}
             </section>
-          )}
-
-          {notice && (
-            <p
-              role="status"
-              className="mt-5 rounded-xl bg-emerald-50 p-4 text-sm text-emerald-800"
-            >
-              {notice}
-            </p>
           )}
 
           <footer className="mt-8 border-t border-slate-200 pt-5 text-xs text-slate-600">
@@ -1292,8 +1542,9 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
             )}
             {page === "requests" && editor.mode === "create" && (
               <p className="rounded-xl bg-amber-50 p-3 text-sm leading-5 text-amber-900">
-                Escribe el ID de una dirección que ya pertenezca al cliente; la
-                API rechazará direcciones inexistentes o de otro usuario.
+                {role === "cliente"
+                  ? "Selecciona una de tus direcciones guardadas. La API verifica la relación con tu cuenta."
+                  : "Selecciona un cliente y luego una de sus direcciones."}
               </p>
             )}
             {editorFields.map((field) => {
@@ -1309,7 +1560,17 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                         value: String(item.usuarioId),
                         label: `${item.nombre} ${item.apellido} · #${item.usuarioId}`,
                       }))
-                    : field.options ?? []
+                    : field.name === "direccionId" &&
+                        page === "requests" &&
+                        role === "admin"
+                      ? addresses
+                          .filter(
+                            (address) =>
+                              String(address.usuarioId) ===
+                              String(formValues.clienteId ?? ""),
+                          )
+                          .map((address) => addressOption(address, true))
+                      : selectOptions[field.name] ?? field.options ?? []
               return (
                 <label
                   key={field.name}
@@ -1350,9 +1611,12 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                           required={field.required}
                           className={input}
                           value={String(value)}
-                          onChange={(event) =>
+                          onChange={(event) => {
                             setFieldValue(field.name, event.target.value)
-                          }
+                            if (field.name === "clienteId") {
+                              setFieldValue("direccionId", "")
+                            }
+                          }}
                         >
                           <option value="">Selecciona una opción</option>
                           {options.map((option) => (
@@ -1390,7 +1654,6 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
                 </label>
               )
             })}
-            {error && <ErrorMessage message={error} />}
             <button className={`${primary} w-full`} disabled={saving}>
               {saving ? "Guardando..." : "Guardar"}
             </button>
@@ -1418,41 +1681,6 @@ export function PlatformWorkspace({ route, navigate }: PlatformWorkspaceProps) {
         </Modal>
       )}
 
-      {deleteTarget && (
-        <Modal
-          title={`${deleteLabel === "desactivar" ? "Desactivar" : "Eliminar"} ${title.toLowerCase()}`}
-          close={() => {
-            if (!saving) setDeleteTarget(null)
-          }}
-        >
-          <div className="space-y-4">
-            <p className="text-sm leading-6 text-slate-600">
-              ¿Confirmas {deleteLabel} este registro? La operación será
-              procesada por el backend y puede estar sujeta a sus reglas de
-              integridad.
-            </p>
-            {error && <ErrorMessage message={error} />}
-            <button
-              className="min-h-11 w-full rounded-xl bg-red-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-red-800 disabled:opacity-60"
-              disabled={saving}
-              onClick={() => void confirmDelete()}
-            >
-              {saving ? "Procesando..." : `${deleteLabel} registro`}
-            </button>
-          </div>
-        </Modal>
-      )}
-    </div>
-  )
-}
-
-function ErrorMessage({ message }: { message: string }) {
-  return (
-    <div
-      role="alert"
-      className="rounded-xl border border-red-100 bg-red-50 p-4 text-sm text-red-800"
-    >
-      {message}
     </div>
   )
 }

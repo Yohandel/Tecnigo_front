@@ -1,5 +1,7 @@
 import { apiRequest } from "@/services/apiClient"
 import type {
+  AddressPayload,
+  ApiAddress,
   ApiCategory,
   ApiMessage,
   ApiMutation,
@@ -9,8 +11,31 @@ import type {
   ApiTechnicianUpdate,
   ApiUser,
   ApiUserUpdate,
+  ApiZone,
   ServicePayload,
 } from "../types/api"
+
+export const addressesApi = {
+  list: (token: string) => apiRequest<ApiAddress[]>("Direcciones", { token }),
+  get: (token: string, id: number) =>
+    apiRequest<ApiAddress>(`Direcciones/${id}`, { token }),
+  create: (
+    token: string,
+    body: AddressPayload & { usuarioId?: number },
+  ) => apiRequest<ApiAddress>("Direcciones", { method: "POST", token, body }),
+  update: (token: string, id: number, body: AddressPayload) =>
+    apiRequest<ApiMutation<ApiAddress, "direccion">>(`Direcciones/${id}`, {
+      method: "PUT",
+      token,
+      body,
+    }),
+  remove: (token: string, id: number) =>
+    apiRequest<ApiMessage>(`Direcciones/${id}`, { method: "DELETE", token }),
+}
+
+export const zonesApi = {
+  list: (token: string) => apiRequest<ApiZone[]>("Zonas", { token }),
+}
 
 export const categoriesApi = {
   list: (token: string) => apiRequest<ApiCategory[]>("Categorias", { token }),
