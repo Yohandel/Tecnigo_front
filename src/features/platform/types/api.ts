@@ -24,6 +24,60 @@ export type ApiService = {
   activo: boolean
 }
 
+export type ApiAddress = {
+  direccionId: number
+
+  usuarioId: number
+
+  zonaId: number
+
+  alias: string
+
+  calle: string
+
+  numero: string | null
+
+  sector: string
+
+  referencia: string | null
+
+  principal: boolean
+
+  zona: {
+    nombre: string
+
+    municipio: string
+
+    provincia: string
+  }
+}
+
+export type ApiZone = {
+  zonaId: number
+
+  nombre: string
+
+  municipio: string
+
+  provincia: string
+}
+
+export type AddressPayload = {
+  zonaId: number
+
+  alias: string
+
+  calle: string
+
+  numero?: string
+
+  sector: string
+
+  referencia?: string
+
+  principal: boolean
+}
+
 export type ServicePayload = Pick<
   ApiService,
   "categoriaId" | "nombre" | "descripcion" | "tarifaBase" | "precioVisita" | "activo"
